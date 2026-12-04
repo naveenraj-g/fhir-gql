@@ -95,12 +95,34 @@ types REST handles and converts them into a `graphql.GraphQLError`:
 
 | Exception | `extensions.code` | Message / extra |
 |---|---|---|
-| `HTTPException` | `exc.status_code` | `str(exc.detail)` as the GraphQL error message |
+| `HTTPException` | `exc.status_code` | `readable_message(exc.detail)`: a string as is, a list of `{field, message}` joined as `"field: message; ..."` (never a Python repr) |
+| `UpstreamHTTPException` (a backend's failure; subclass of `HTTPException`) | `exc.status_code` | same message, **plus `extensions.operationOutcome`: the backend's whole FHIR OperationOutcome** (`app/connectors/outcome.py`) |
 | `AppError` | `exc.status_code` | `exc.message` |
 | `pydantic.ValidationError` (raised by `input.to_pydantic()` — every mutation constructs a real instance of the same Pydantic schema class REST uses, so the same `min_length`/validators fire) | `422` | message `"Validation error"`, plus `extensions.errors = exc.errors()` — same shape as REST's `detail` array |
 
 Anything else (a genuine bug) is left to propagate to Strawberry's default handling, same
 philosophy as REST's catch-all: don't mask unexpected errors as something they're not.
+
+### The OperationOutcome is kept whole (`extensions.operationOutcome`)
+
+A backend's `OperationOutcome` is lossy once flattened (§2 drops each issue's `code` (the issue type),
+`severity` and `details`). So every connector raises `UpstreamHTTPException` (via
+`app.connectors.outcome.upstream_error`), which is still an ordinary `HTTPException` (same status and the
+same flattened `detail`) but also carries the original outcome, and `translate_errors` forwards it:
+
+```json
+{ "message": "Organization.address[0].state: value cannot be empty",
+  "extensions": {
+    "code": 422,
+    "operationOutcome": { "resourceType": "OperationOutcome", "issue": [
+      { "severity": "error", "code": "invalid",
+        "diagnostics": "value cannot be empty", "expression": ["Organization.address[0].state"] } ] } } }
+```
+
+`operationOutcome` is present only when the backend actually sent an OperationOutcome; errors raised inside
+the gateway (permissions, "not supported", validation) look exactly as before. A client that understands
+FHIR can read the issue types, severities and element paths from it; one that does not keeps using
+`message` and `extensions.code`. Tests: `tests/test_error_translation.py`.
 
 ## 6. Frontend consumption guidance
 

@@ -47,9 +47,9 @@ reasoning behind that split.
 from enum import Enum
 
 import httpx
-from fastapi import HTTPException
 
 from app.auth.models import AuthUser
+from app.connectors.outcome import upstream_error
 from app.core.logging import trace_methods
 
 
@@ -117,9 +117,8 @@ class InternalConnector:
             # raise_for_status() raises httpx.HTTPStatusError on 4xx/5xx.
             r.raise_for_status()
         except httpx.HTTPStatusError:
-            raise HTTPException(
-                status_code=r.status_code, detail=self._extract_detail(r)
-            )
+            # Keeps the backend's OperationOutcome next to the flattened detail (see outcome.py).
+            raise upstream_error(r, self._extract_detail(r))
         return r.json()
 
     @staticmethod

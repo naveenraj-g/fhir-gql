@@ -30,9 +30,9 @@ no plain<->FHIR translation on either side here.
 from enum import Enum
 
 import httpx
-from fastapi import HTTPException
 
 from app.auth.models import AuthUser
+from app.connectors.outcome import upstream_error
 from app.connectors.token_manager import build_token_manager
 from app.core.logging import trace_methods
 
@@ -94,7 +94,8 @@ class MedplumConnector:
         try:
             r.raise_for_status()
         except httpx.HTTPStatusError:
-            raise HTTPException(status_code=r.status_code, detail=self._extract_detail(r))
+            # Keeps the backend's OperationOutcome next to the flattened detail (see outcome.py).
+            raise upstream_error(r, self._extract_detail(r))
         return r.json()
 
     @staticmethod
