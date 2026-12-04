@@ -21,9 +21,14 @@ outright for the latter case.
 def to_json_patch(data: dict) -> list[dict]:
     """Canonical FHIR field-replacement dict -> RFC 6902 JSON Patch array.
 
-    `data` only ever carries fields the caller actually supplied (each
-    mutation builds it via `model_dump(exclude_none=True)`), so every key
-    here gets its own "add" op; there is nothing to express a `null` value
-    for, since an omitted field and an explicit null are indistinguishable
-    by the time `data` reaches this function."""
-    return [{"op": "add", "path": f"/{key}", "value": value} for key, value in data.items()]
+    Every supplied key gets its own "add" op (which also replaces an existing value). A key whose
+    value is `None` means "clear this element" (an explicit null in the GraphQL update, see
+    app.gql.fhir_types.patch_input_to_dict) and becomes a "remove" op instead. Note RFC 6902 makes
+    "remove" of a path that does not exist an error, so a client should only clear an element the
+    record actually has."""
+    return [
+        {"op": "remove", "path": f"/{key}"}
+        if value is None
+        else {"op": "add", "path": f"/{key}", "value": value}
+        for key, value in data.items()
+    ]

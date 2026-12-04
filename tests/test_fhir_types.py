@@ -1,9 +1,9 @@
 """app.gql.fhir_types: GraphQL types derived from the generated FHIR R4 models."""
 
 import strawberry
-from app.gql.fhir_types import input_to_dict, input_type, output_type
 
 import app.schemas.fhir_resources as fr
+from app.gql.fhir_types import input_to_dict, input_type, output_type
 
 # Every resource model (the merge-patch variants and the base class are not resources).
 RESOURCES = sorted(
@@ -12,14 +12,14 @@ RESOURCES = sorted(
 
 
 def test_every_resource_builds_a_schema_without_name_clashes():
-    """All 52 resources, outputs and inputs, fit into one valid GraphQL schema."""
+    """All 94 resources, outputs and inputs, fit into one valid GraphQL schema."""
     query = {}
     for name in RESOURCES:
         model = getattr(fr, name)
         out, inp = output_type(model), input_type(model)
         input_type(getattr(fr, name + "Patch"), name=f"Fhir{name}PatchInput")
 
-        def reader(self) -> out | None:  # noqa: B023 - bound per iteration below
+        def reader(self) -> out | None:
             return None
 
         reader.__annotations__["return"] = out | None
@@ -28,7 +28,7 @@ def test_every_resource_builds_a_schema_without_name_clashes():
         del inp
     Query = strawberry.type(type("Query", (), {"__annotations__": {}, **query}))
     schema = strawberry.Schema(query=Query)
-    assert len(RESOURCES) == 52
+    assert len(RESOURCES) == 94
     assert schema.as_str().count("\ntype ") > 200
 
 

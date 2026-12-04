@@ -1,19 +1,8 @@
 """
-Per-connector translation for the internal connector, one module per
-resource (organization.py, location.py). See
-app.connectors.base.OrganizationWireTranslator/LocationWireTranslator for
-the shared contracts and app.gql.organization's package docstring for the
-overall idea. Re-exported here so existing imports
-(`from app.connectors.internal.translators import InternalOrganizationTranslator`)
-keep working unchanged regardless of which resource module a name lives in.
+The internal connector's wire translation. One class serves every resource (resource.py),
+configured with the resource's catalog entry; see app.connectors.base.ResourceWireTranslator.
 """
 
-from app.connectors.internal.translators.location import InternalLocationTranslator
-from app.connectors.internal.translators.organization import (
-    InternalOrganizationTranslator,
-)
+from app.connectors.internal.translators.resource import InternalResourceTranslator
 
-__all__ = [
-    "InternalLocationTranslator",
-    "InternalOrganizationTranslator",
-]
+__all__ = ["InternalResourceTranslator"]

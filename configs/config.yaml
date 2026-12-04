@@ -73,7 +73,102 @@ logging:
 routes:
   # Resources whose GraphQL queries/mutations are composed into the schema at
   # startup (app/gql/schema.py). Not listed = not in the schema. Names are the
-  # keys of RESOURCES in app/gql/schema.py. Restart required.
+  # keys of app/schemas/resource_catalog.py. Restart required.
   enabled:
-    - organization
+    # - activity_definition
+    # - allergy_intolerance
+    # - appointment
+    # - appointment_response
+    # - care_plan
+    # - care_team
+    # - clinical_impression
+    # - communication
+    # - communication_request
+    # - condition
+    # - consent
+    # - detected_issue
+    # - diagnostic_report
+    - document_reference
+    # - encounter
+    - endpoint
+    # - episode_of_care
+    # - family_member_history
+    # - flag
+    # - goal
+    # - group
+    - healthcare_service
+    # - immunization
+    # - immunization_evaluation
+    # - immunization_recommendation
     - location
+    # - measure
+    # - measure_report
+    # - medication
+    # - medication_administration
+    # - medication_dispense
+    # - medication_knowledge
+    # - medication_request
+    # - medication_statement
+    # - observation
+    # - observation_definition
+    - organization
+    - patient
+    # - plan_definition
+    - practitioner
+    - practitioner_role
+    # - procedure
+    # - questionnaire
+    # - questionnaire_response
+    # - related_person
+    # - risk_assessment
+    - schedule
+    # - service_request
+    - slot
+    # - specimen
+    # - specimen_definition
+    # - task
+    # Resources added from fhir-server's second batch (all 94 are in the catalog).
+    # - account
+    # - adverse_event
+    # - audit_event
+    # - basic
+    # - body_structure
+    # - charge_item
+    # - charge_item_definition
+    # - claim
+    # - claim_response
+    # - composition
+    # - contract
+    - coverage
+    # - coverage_eligibility_request
+    # - coverage_eligibility_response
+    # - device
+    # - device_metric
+    # - device_request
+    # - device_use_statement
+    # - document_manifest
+    # - explanation_of_benefit
+    # - imaging_study
+    # - insurance_plan
+    # - invoice
+    # - library
+    # - linkage
+    # - list_resource
+    # - media
+    # - message_header
+    # - nutrition_order
+    # - organization_affiliation
+    # - payment_notice
+    # - payment_reconciliation
+    # The read-only terminology queries (app/gql/terminology.py) - not a FHIR resource.
+    - terminology
+    # - person
+    # - provenance
+    # - request_group
+    # - research_study
+    # - research_subject
+    # - subscription
+    # - substance
+    # - supply_delivery
+    # - supply_request
+    # - vision_prescription

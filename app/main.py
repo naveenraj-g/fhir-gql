@@ -19,7 +19,7 @@ This is a patient-only slice of the full fhir-gql middleware — see README.md.
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
@@ -38,6 +38,8 @@ from app.core.middleware import RequestIdMiddleware
 from app.core.redis import redis_client
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.di.container import Container
+from app.auth.dependencies import get_current_user
+from app.gql.capability import build_capability_statement
 from app.gql.schema import graphql_router
 from app.middleware.access_log import AccessLogMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -199,6 +201,29 @@ def _custom_openapi():
 
 
 app.openapi = _custom_openapi  # type: ignore[method-assign]
+
+
+# ── CapabilityStatement ────────────────────────────────────────────────────────
+# FHIR's /metadata: what the gateway offers, built from routes.enabled and the catalog
+# (app/gql/capability.py), so it always matches the GraphQL schema. Like fhir-server's own
+# /metadata it needs a valid bearer token.
+@app.get(
+    "/metadata",
+    operation_id="get_capability_statement",
+    summary="CapabilityStatement (FHIR R4 /metadata)",
+    description=(
+        "The resources, operations and search parameters this gateway serves through GraphQL, "
+        "as a FHIR R4 CapabilityStatement."
+    ),
+    tags=["Capability"],
+)
+async def get_capability_statement(
+    request: Request, _user: dict = Depends(get_current_user)
+) -> JSONResponse:
+    base = str(request.base_url).rstrip("/")
+    return JSONResponse(
+        build_capability_statement(base), media_type="application/fhir+json"
+    )
 
 
 # ── Health (no auth) ───────────────────────────────────────────────────────────

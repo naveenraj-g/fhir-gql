@@ -1,25 +1,14 @@
 """
-Composes the GraphQL schema from per-domain Query/Mutation resolver mixins
-and exposes it as a FastAPI-mountable router.
+Composes the GraphQL schema from each resource's Query/Mutation fields and exposes it as a
+FastAPI-mountable router.
 
-Organization and Location are the FHIR resources this gateway exposes. Both
-are genuinely FHIR R4-shaped end-to-end (see app.gql.organization's package
-docstring, which app.gql.location mirrors exactly) — their resolvers call the
-active connector directly and translate via
-app.connectors.translator_registry.active_organization_translator()/
-active_location_translator(), keyed off `settings.connectors.active`, rather
-than going through a per-resource service/client layer.
-
-Which resources are exposed is driven by configs/config.yaml's
-`routes.enabled` (mirrors fhir-server). Adding another resource means: write
-its `app/gql/<resource>/` package (+ translators, see app.gql.organization's
-docstring), add an entry to RESOURCES below, and list its name in
+Every resource in app.schemas.resource_catalog can be exposed; app.gql.resource builds its fields
+and `configs/config.yaml`'s `routes.enabled` (mirrors fhir-server) decides which ones are in the
+schema. A resource added to fhir-server arrives with `scripts/sync_schemas.py` and one new line in
 `routes.enabled`.
 
-GraphQL is this service's only transport — there is no REST layer.
+GraphQL is this service's only transport - there is no REST layer.
 """
-
-import importlib
 
 import strawberry
 from strawberry.fastapi import GraphQLRouter
@@ -27,28 +16,29 @@ from strawberry.fastapi import GraphQLRouter
 from app.core.config import settings
 from app.gql.context import get_context
 from app.gql.logging import GqlLoggingExtension
+from app.gql.resource import build_resource
+from app.gql.terminology import TerminologyQuery
 from app.gql.test_subscription import TestQuery, TestSubscription
+from app.schemas.resource_catalog import CATALOG
 
-# resource name (as written in configs/config.yaml's routes.enabled) ->
-# (package, Query mixin, Mutation mixin). Modules are imported lazily, only
-# for enabled resources. Add a new resource here once its package exists.
-RESOURCES: dict[str, tuple[str, str, str]] = {
-    "organization": (
-        "organization",
-        "FhirOrganizationQuery",
-        "FhirOrganizationMutation",
-    ),
-    "location": ("location", "FhirLocationQuery", "FhirLocationMutation"),
-}
+# Entries of `routes.enabled` that are not FHIR resources but other parts of the schema, switched
+# on by the same list (as fhir-server does): `terminology` adds the read-only terminology queries
+# (app.gql.terminology). fhir-server's `fhir_profile` and `fhir_validate` have no GraphQL
+# counterpart; they are accepted and ignored so one list can be shared between the two services.
+_NON_RESOURCE_ROUTES = {"terminology", "fhir_profile", "fhir_validate"}
 
 
 def _enabled_resources() -> list[str]:
-    enabled = list(dict.fromkeys(settings.routes.enabled))
-    unknown = [name for name in enabled if name not in RESOURCES]
+    enabled = [
+        name
+        for name in dict.fromkeys(settings.routes.enabled)
+        if name not in _NON_RESOURCE_ROUTES
+    ]
+    unknown = [name for name in enabled if name not in CATALOG]
     if unknown:
         raise RuntimeError(
             f"routes.enabled contains unknown resource(s) {unknown}; "
-            f"valid names: {sorted(RESOURCES)}"
+            f"valid names: {sorted(CATALOG)}"
         )
     return enabled
 
@@ -57,18 +47,16 @@ def _compose(enabled: list[str]) -> tuple[type, type | None]:
     query_bases: list[type] = []
     mutation_bases: list[type] = []
     for name in enabled:
-        package, query_name, mutation_name = RESOURCES[name]
-        query_bases.append(
-            getattr(importlib.import_module(f"app.gql.{package}.queries"), query_name)
-        )
-        mutation_bases.append(
-            getattr(
-                importlib.import_module(f"app.gql.{package}.mutations"), mutation_name
-            )
-        )
+        query_mixin, mutation_mixin = build_resource(CATALOG[name])
+        query_bases.append(query_mixin)
+        mutation_bases.append(mutation_mixin)
 
     # GraphQL requires a Query root with at least one field — TestQuery.hello
     # is always present so an empty routes.enabled still yields a valid schema.
+    # The terminology queries are one more mixin, present only when `terminology` is enabled.
+    if "terminology" in settings.routes.enabled:
+        query_bases.append(TerminologyQuery)
+
     query = strawberry.type(
         type(
             "Query",

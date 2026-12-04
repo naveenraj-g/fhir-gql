@@ -1,35 +1,26 @@
 """
-Maps `connectors.active` to that connector's own wire translator for each
-resource — the translation-layer counterpart of
-app.connectors.registry.CONNECTORS (the connector's base HTTP
-implementation).
+Picks the wire translator for a resource on the active connector - the translation-layer
+counterpart of app.connectors.registry.CONNECTORS (the connectors' HTTP implementations).
 
-app.gql.organization / app.gql.location queries and mutations use this to
-pick the right translator for the currently active connector instead of
-importing one connector's translator from a fixed location directly — see
-app.connectors.base.OrganizationWireTranslator / LocationWireTranslator for
-the shared contracts.
+* `internal` and `medplum` support every resource in the catalog, through one translator class
+  each.
+* `openemr`, `epic` and `oracle_health` support only the resources listed for them below, each
+  with its own translator. Asking one of them for any other resource is a clear error, not a
+  request the backend was never checked against.
 
-Adding another resource's translator means: write
-app/connectors/internal/translators/<resource>.py and
-app/connectors/medplum/translators/<resource>.py the same way the
-Organization/Location ones are written, then add a corresponding
-`<RESOURCE>_TRANSLATORS = {...}` dict + `active_<resource>_translator()`
-helper below.
+Supporting another resource on one of those connectors means: write its translator under
+app/connectors/<connector>/translators/ and add it to `_SPECIFIC`.
 """
 
+from fastapi import HTTPException, status
+
+from app.connectors.base import ResourceWireTranslator
 from app.connectors.epic.translators import (
     EpicLocationTranslator,
     EpicOrganizationTranslator,
 )
-from app.connectors.internal.translators import (
-    InternalLocationTranslator,
-    InternalOrganizationTranslator,
-)
-from app.connectors.medplum.translators import (
-    MedplumLocationTranslator,
-    MedplumOrganizationTranslator,
-)
+from app.connectors.internal.translators import InternalResourceTranslator
+from app.connectors.medplum.translators import MedplumResourceTranslator
 from app.connectors.openemr.translators import (
     OpenEmrLocationTranslator,
     OpenEmrOrganizationTranslator,
@@ -39,33 +30,45 @@ from app.connectors.oracle_health.translators import (
     OracleHealthOrganizationTranslator,
 )
 from app.core.config import settings
+from app.schemas.resource_spec import ResourceSpec
 
-ORGANIZATION_TRANSLATORS = {
-    "internal": InternalOrganizationTranslator(),
-    "medplum": MedplumOrganizationTranslator(),
-    "openemr": OpenEmrOrganizationTranslator(),
-    "epic": EpicOrganizationTranslator(),
-    "oracle_health": OracleHealthOrganizationTranslator(),
+# Connectors whose one translator class handles every resource.
+_GENERIC = {
+    "internal": InternalResourceTranslator,
+    "medplum": MedplumResourceTranslator,
 }
 
-LOCATION_TRANSLATORS = {
-    "internal": InternalLocationTranslator(),
-    "medplum": MedplumLocationTranslator(),
-    "openemr": OpenEmrLocationTranslator(),
-    "epic": EpicLocationTranslator(),
-    "oracle_health": OracleHealthLocationTranslator(),
+# connector -> resource key -> translator, for connectors supported resource by resource.
+_SPECIFIC: dict[str, dict[str, ResourceWireTranslator]] = {
+    "openemr": {
+        "organization": OpenEmrOrganizationTranslator(),
+        "location": OpenEmrLocationTranslator(),
+    },
+    "epic": {
+        "organization": EpicOrganizationTranslator(),
+        "location": EpicLocationTranslator(),
+    },
+    "oracle_health": {
+        "organization": OracleHealthOrganizationTranslator(),
+        "location": OracleHealthLocationTranslator(),
+    },
 }
 
 
-def active_organization_translator():
-    """The Organization wire translator for whichever connector
-    configs/config.yaml's `connectors.active` currently selects. Shared by
-    both app.gql.organization.queries and .mutations."""
-    return ORGANIZATION_TRANSLATORS[settings.connectors.active]
+def translator_for(spec: ResourceSpec) -> ResourceWireTranslator:
+    """The translator for `spec` on whichever connector `connectors.active` selects.
 
-
-def active_location_translator():
-    """The Location wire translator for whichever connector
-    configs/config.yaml's `connectors.active` currently selects. Shared by
-    both app.gql.location.queries and .mutations."""
-    return LOCATION_TRANSLATORS[settings.connectors.active]
+    Raises HTTPException(501) when that connector does not support the resource; resolvers
+    turn it into a GraphQL error."""
+    connector = settings.connectors.active
+    if connector in _GENERIC:
+        return _GENERIC[connector](spec)
+    translator = _SPECIFIC.get(connector, {}).get(spec.key)
+    if translator is None:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=(
+                f"{spec.resource_type} is not supported on the '{connector}' connector."
+            ),
+        )
+    return translator

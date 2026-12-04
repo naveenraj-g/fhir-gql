@@ -210,9 +210,13 @@ def _field(
     if not is_input:
         # An output field reads its value out of the source FHIR document.
         return strawberry.field(resolver=_reader(attr, fhir_name, annotation), **kwargs)
-    # A required input field has no default; everything else defaults to "not supplied".
+    # A required input field has no default; everything else defaults to UNSET, which means "not
+    # supplied". It is deliberately not None: an explicit `null` sent by the client is then
+    # distinguishable from an omitted field, which a merge-patch needs (null clears an element,
+    # omitting it leaves the element alone; see patch_input_to_dict). input_to_dict drops both, so
+    # creating a resource and every other path behave exactly as before.
     if not required:
-        kwargs["default"] = None
+        kwargs["default"] = strawberry.UNSET
     return strawberry.field(**kwargs)
 
 
@@ -266,6 +270,32 @@ def input_to_dict(value: Any) -> Any:
     if isinstance(value, list):
         return [input_to_dict(v) for v in value]
     return value
+
+
+def patch_input_to_dict(value: Any) -> dict[str, Any]:
+    """
+    Like `input_to_dict`, for a merge-patch: an explicit top-level `null` is KEPT.
+
+    On an update, "left out" and "set to null" mean different things (RFC 7386 JSON Merge Patch):
+    an element the caller did not mention is left as it is, and an element sent as `null` is removed
+    from the record. `input_to_dict` drops both, so a client could replace a list (with `[]`) but could
+    never clear a single element such as `partOf`. Here `UNSET` (not supplied) is still left out, while
+    `None` (sent as null) becomes `None` in the result, which fhir-server treats as "clear this element".
+
+    Only the top level is affected: an element that is supplied is replaced as a whole, so nulls inside
+    it carry no meaning and are dropped exactly as `input_to_dict` drops them.
+    """
+    if not (dataclasses.is_dataclass(value) and not isinstance(value, type)):
+        return input_to_dict(value)
+    names = _INPUT.fhir_names.get(type(value), {})
+    out: dict[str, Any] = {}
+    for field in dataclasses.fields(value):
+        item = getattr(value, field.name)
+        if item is strawberry.UNSET:
+            continue
+        # None stays None here (a clear); everything else is converted as before.
+        out[names.get(field.name, field.name)] = None if item is None else input_to_dict(item)
+    return out
 
 
 def is_object_type(cls: type) -> bool:

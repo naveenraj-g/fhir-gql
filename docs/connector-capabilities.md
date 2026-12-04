@@ -597,3 +597,32 @@ passes them through; how a connector declares what it supports; whether `name` (
 - **Oracle Location `name` and `address-postalcode`:** the sandbox data may be the cause. Re-test on a real customer tenant before
   relying on the Oracle results as final.
 - **Medplum / internal:** support more than the common set, so they never limit it.
+
+## All resources: `internal` and `medplum`
+
+Checked live on 2026-11-26 with `scripts/live_check.py` (fhir-server on a scratch database; a
+local Medplum 5.2.17). On both connectors the 52 resources that existed then passed create, read,
+search by id, update and delete, with every element sent read back unchanged.
+
+The gateway now serves all 94 resources. The 42 added later (Basic through VisionPrescription,
+including `list_resource`) have payloads in `scripts/live_check.py` and pass the unit tests, but
+**have not been live-checked yet** on either connector. `audit_event` is append-only: the gateway
+has no update or delete mutation for it, and the check skips them. The read-only terminology
+queries were checked live against fhir-server on 2026-12-03 (the dev database held no terminology
+data, so the lists were empty).
+
+Each typed search parameter was sent once and each supported `_include` / `_revinclude` value
+once. The check records whether the backend **accepted** them, not whether the results are
+complete. fhir-server accepted all of them. Medplum accepted every include and rejected these
+parameters (the GraphQL caller receives Medplum's error):
+
+| Rejected by Medplum | Resource: parameters |
+|---|---|
+| composite parameters | Observation: `code-value-concept`, `-date`, `-quantity`, `-string`, `combo-code-value-concept`, `-quantity`, `component-code-value-concept`, `-quantity`; Group: `characteristic-value`; DocumentReference: `relationship`; ActivityDefinition, PlanDefinition, Measure, Questionnaire: `context-type-value`, `context-type-quantity` |
+| `special` (`near`) | Location: `near` |
+| "malformed array literal" | Observation: `combo-value-quantity`, `component-value-quantity`; ActivityDefinition, PlanDefinition, Measure, Questionnaire: `context-quantity`; Group: `exclude` |
+
+Other differences seen earlier on Organization and Location also apply: Medplum does not check
+that a referenced resource exists on write, and returns a search `total` only with
+`total: ACCURATE`.
+

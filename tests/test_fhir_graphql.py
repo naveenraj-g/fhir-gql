@@ -168,13 +168,48 @@ def test_the_schema_publishes_hl7_descriptions():
 
 def test_medplum_patch_is_built_from_the_same_fragment():
     """The medplum connector turns the caller's merge-patch into an RFC 6902 array."""
-    from app.connectors.medplum.translators.organization import (
-        MedplumOrganizationTranslator,
-    )
+    from app.connectors.medplum.translators import MedplumResourceTranslator
+    from app.schemas.resource_catalog import CATALOG
 
-    ops = MedplumOrganizationTranslator().to_wire_patch(
+    ops = MedplumResourceTranslator(CATALOG["organization"]).to_wire_patch(
         {"active": False, "alias": ["B"]}
     )
     assert {"op": "add", "path": "/active", "value": False} in ops or any(
         o["path"] == "/active" for o in ops
     )
+
+
+def test_update_keeps_an_explicit_null_so_an_element_can_be_cleared():
+    # `partOf: null` means "remove it" (RFC 7386); `name` is not mentioned, so it must stay out of
+    # the patch; an empty list replaces the list.
+    connector = FakeConnector(ORG)
+    result = run(
+        'mutation { updateFhirOrganization(id:"190001", input:{partOf:null, alias:[]}){ id } }',
+        connector,
+    )
+    assert result.errors is None, result.errors
+    ((verb, _path, body),) = connector.calls
+    assert verb == "patch"
+    assert body == {"partOf": None, "alias": []}
+    assert "name" not in body
+
+
+def test_update_still_drops_nulls_inside_a_supplied_element():
+    # Only the top level can clear: a supplied element is replaced as a whole.
+    connector = FakeConnector(ORG)
+    result = run(
+        'mutation { updateFhirOrganization(id:"190001", input:{address:[{city:"X", state:null}]}){ id } }',
+        connector,
+    )
+    assert result.errors is None, result.errors
+    ((_verb, _path, body),) = connector.calls
+    assert body == {"address": [{"city": "X"}]}
+
+
+def test_medplum_turns_a_clear_into_a_remove_operation():
+    from app.connectors.medplum.json_patch import to_json_patch
+
+    assert to_json_patch({"active": False, "partOf": None}) == [
+        {"op": "add", "path": "/active", "value": False},
+        {"op": "remove", "path": "/partOf"},
+    ]

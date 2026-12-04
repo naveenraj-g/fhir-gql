@@ -52,6 +52,17 @@ class TerminologyClient:
             follow_redirects=True,
         )
 
+    @staticmethod
+    def _auth(token: str | None) -> dict:
+        """
+        The Authorization header for one request.
+
+        fhir-server verifies a bearer JWT on every terminology route, so the gateway forwards
+        the caller's own token (the same pass-through the `internal` connector uses). The
+        client is a shared singleton, so the header is set per request, never on the client.
+        """
+        return {"Authorization": f"Bearer {token}"} if token else {}
+
     async def _handle(self, r: httpx.Response) -> dict:
         """
         Normalise an httpx response into a dict or raise HTTPException.
@@ -84,6 +95,7 @@ class TerminologyClient:
         system: str | None = None,
         limit: int = 20,
         offset: int = 0,
+        token: str | None = None,
     ) -> dict:
         """
         GET /search — full-text search across all loaded terminology concepts.
@@ -103,7 +115,7 @@ class TerminologyClient:
         params: dict = {"q": q, "limit": limit, "offset": offset}
         if system is not None:
             params["system"] = system
-        r = await self._http.get("/search", params=params)
+        r = await self._http.get("/search", params=params, headers=self._auth(token))
         return await self._handle(r)
 
     async def get_concepts_for_field(
@@ -113,6 +125,7 @@ class TerminologyClient:
         q: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        token: str | None = None,
     ) -> dict:
         """
         GET /concepts — return allowed concepts for a specific FHIR resource field.
@@ -133,10 +146,10 @@ class TerminologyClient:
         params: dict = {"resource": resource, "field": field, "limit": limit, "offset": offset}
         if q is not None:
             params["q"] = q
-        r = await self._http.get("/concepts", params=params)
+        r = await self._http.get("/concepts", params=params, headers=self._auth(token))
         return await self._handle(r)
 
-    async def lookup(self, system: str, code: str) -> dict:
+    async def lookup(self, system: str, code: str, token: str | None = None) -> dict:
         """
         POST /lookup — look up a single concept by code system URL and code.
 
@@ -151,10 +164,12 @@ class TerminologyClient:
         Returns:
             LookupResult dict: {found, concept?, code_system?}.
         """
-        r = await self._http.post("/lookup", json={"system": system, "code": code})
+        r = await self._http.post(
+            "/lookup", json={"system": system, "code": code}, headers=self._auth(token)
+        )
         return await self._handle(r)
 
-    async def lookup_batch(self, items: list[dict]) -> dict:
+    async def lookup_batch(self, items: list[dict], token: str | None = None) -> dict:
         """
         POST /lookup-batch — bulk concept lookup in a single round-trip.
 
@@ -167,10 +182,14 @@ class TerminologyClient:
         Returns:
             LookupBatchResponse dict: {results: [LookupResult]}.
         """
-        r = await self._http.post("/lookup-batch", json={"items": items})
+        r = await self._http.post(
+            "/lookup-batch", json={"items": items}, headers=self._auth(token)
+        )
         return await self._handle(r)
 
-    async def validate(self, resource: str, field: str, system: str, code: str) -> dict:
+    async def validate(
+        self, resource: str, field: str, system: str, code: str, token: str | None = None
+    ) -> dict:
         """
         POST /validate — validate a code against a FHIR resource field binding.
 
@@ -190,6 +209,63 @@ class TerminologyClient:
         r = await self._http.post(
             "/validate",
             json={"resource": resource, "field": field, "system": system, "code": code},
+            headers=self._auth(token),
+        )
+        return await self._handle(r)
+
+    async def translate(
+        self, system: str, code: str, target_system: str, token: str | None = None
+    ) -> dict:
+        """
+        POST /translate - the stored mappings of a code into another code system.
+
+        Returns:
+            TranslateResponse dict: {found, source_concept?, translations: [...]}.
+        """
+        r = await self._http.post(
+            "/translate",
+            json={"system": system, "code": code, "target_system": target_system},
+            headers=self._auth(token),
+        )
+        return await self._handle(r)
+
+    async def list_code_systems(self, token: str | None = None) -> dict:
+        """GET /code-systems - every loaded code system: {total, data: [CodeSystem]}."""
+        r = await self._http.get("/code-systems", headers=self._auth(token))
+        return await self._handle(r)
+
+    async def list_value_sets(
+        self,
+        q: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        token: str | None = None,
+    ) -> dict:
+        """GET /value-sets - value sets, optionally filtered by name, title or URL."""
+        params: dict = {"limit": limit, "offset": offset}
+        if q is not None:
+            params["q"] = q
+        r = await self._http.get(
+            "/value-sets", params=params, headers=self._auth(token)
+        )
+        return await self._handle(r)
+
+    async def expand_value_set(
+        self,
+        value_set_id: int,
+        q: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        token: str | None = None,
+    ) -> dict:
+        """GET /value-sets/{id}/expand - the concepts of one value set (404 if unknown)."""
+        params: dict = {"limit": limit, "offset": offset}
+        if q is not None:
+            params["q"] = q
+        r = await self._http.get(
+            f"/value-sets/{value_set_id}/expand",
+            params=params,
+            headers=self._auth(token),
         )
         return await self._handle(r)
 
