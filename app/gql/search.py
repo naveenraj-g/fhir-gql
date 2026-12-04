@@ -159,6 +159,7 @@ async def run_fhir_search(
     total: FhirSearchTotal | None = None,
     include: list[str] | None = None,
     revinclude: list[str] | None = None,
+    path: str | None = None,
 ):
     """
     Run one FHIR search against the active connector and unpack the
@@ -191,8 +192,12 @@ async def run_fhir_search(
         include=include,
         revinclude=revinclude,
     )
+    # `path` overrides the collection path: the `/me` search is the same search on another path.
     raw = await connector.get(
-        translator.list_path(), params=query, accept=translator.accept, actor=actor
+        path or translator.list_path(),
+        params=query,
+        accept=translator.accept,
+        actor=actor,
     )
     return parse_searchset(translator.from_wire(raw))
 

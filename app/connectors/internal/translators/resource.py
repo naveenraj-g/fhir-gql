@@ -35,6 +35,14 @@ class InternalResourceTranslator:
         """Search (GET) and create (POST) path."""
         return self._spec.path
 
+    def me_path(self) -> str:
+        """The search restricted to the caller's own linked records (Patient, Practitioner)."""
+        return f"{self._spec.path}/me"
+
+    def user_link_path(self, resource_id: str) -> str:
+        """The end-user link of one record: GET shows it, PUT sets it, DELETE clears it."""
+        return f"{self._spec.path}/{resource_id}/user"
+
     def search_params(self, **search) -> dict[str, list[str]]:
         """FHIR R4 search arguments -> query parameters, unchanged (see
         app.connectors.fhir_search.build_search_params for the keyword arguments)."""

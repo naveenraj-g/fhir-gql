@@ -29,14 +29,26 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 import strawberry
+from fastapi import HTTPException, status
 from strawberry.scalars import JSON
 
 from app.connectors.translator_registry import translator_for
+from app.core.config import settings
 from app.gql.context import get_container
 from app.gql.errors import translate_errors
-from app.gql.fhir_types import input_to_dict, input_type, output_type, patch_input_to_dict
+from app.gql.fhir_types import (
+    input_to_dict,
+    input_type,
+    output_type,
+    patch_input_to_dict,
+)
 from app.gql.permissions import require_gql_permission
-from app.gql.resource.extras import EXTRAS, ResourceExtras, permission_name
+from app.gql.resource.extras import (
+    EXTRAS,
+    FhirUserLinkType,
+    ResourceExtras,
+    permission_name,
+)
 from app.gql.resource.search_args import (
     SearchArgument,
     filter_values,
@@ -91,6 +103,30 @@ def names_for(spec: ResourceSpec) -> ResourceNames:
     plural = "".join(part.capitalize() for part in spec.path.strip("/").split("-"))
     plural = _PLURAL_OVERRIDES.get(spec.resource_type, plural)
     return ResourceNames(singular=spec.resource_type, plural=plural)
+
+
+def _require_internal(spec: ResourceSpec) -> None:
+    """
+    The end-user link and `/me` are fhir-server features: no other backend has them (Medplum links
+    a user to a record through its own ProjectMembership, which is not this route). On any other
+    connector they would be calls the backend was never checked against, so say so plainly.
+    """
+    if settings.connectors.active != "internal":
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=(
+                f"Linking a user to a {spec.resource_type} (and the `searchMy...` query) is a "
+                f"fhir-server feature; it is not supported on the "
+                f"'{settings.connectors.active}' connector."
+            ),
+        )
+
+
+def _user_link(spec: ResourceSpec, raw: dict) -> FhirUserLinkType:
+    """fhir-server's `{<resource>_id, user_id}` answer -> the GraphQL link type."""
+    return FhirUserLinkType(
+        resource_id=str(raw[f"{spec.key}_id"]), user_id=raw.get("user_id")
+    )
 
 
 def _signed(function, parameters: list[inspect.Parameter], returns: Any):
@@ -268,6 +304,30 @@ def _query_type(spec: ResourceSpec) -> type:
         )
         return build_result(result)
 
+    async def search_mine(self, info, **kwargs):
+        """The same search over only the caller's own linked records: GET /<Resource>/me."""
+        _require_internal(spec)
+        result = await run(
+            info,
+            kwargs,
+            count=kwargs.get("count", 50),
+            total=kwargs.get("total"),
+            include=kwargs.get("include"),
+            revinclude=kwargs.get("revinclude"),
+            path=translator_for(spec).me_path(),
+        )
+        return build_result(result)
+
+    async def user_link(self, info, **kwargs):
+        """GET /<Resource>/<id>/user: which end-user (if any) is linked to the record."""
+        actor = require_gql_permission(info, permission_name(spec.key), "read")
+        _require_internal(spec)
+        connector = get_container(info).core.fhir_client()
+        raw = await connector.get(
+            translator_for(spec).user_link_path(kwargs["id"]), actor=actor
+        )
+        return _user_link(spec, raw)
+
     async def list_matches(self, info, **kwargs):
         """The same search, returning only the matches (`limit` is FHIR's `_count`)."""
         result = await run(info, kwargs, count=kwargs.get("limit", 50))
@@ -315,6 +375,37 @@ def _query_type(spec: ResourceSpec) -> type:
             ),
         ),
     }
+    if extras.user_link:
+        fields[f"search_my_fhir_{spec.key}"] = strawberry.field(
+            resolver=_signed(
+                search_mine,
+                [
+                    *filters,
+                    keyword("count", CountArg, 50),
+                    *paging,
+                    keyword("total", TotalArg, None),
+                    keyword("include", include_argument(spec, reverse=False), None),
+                    keyword("revinclude", include_argument(spec, reverse=True), None),
+                ],
+                result_type,
+            ),
+            name=f"searchMyFhir{names.plural}",
+            description=(
+                f"The same search as `searchFhir{names.plural}` (every argument, the same "
+                f"result), restricted to the {names.plural} linked to the calling user (see "
+                f"`linkFhir{names.singular}User`) within their own organization. Requires the "
+                f"`{permission_name(spec.key)}:read` permission. Only on the `internal` connector."
+            ),
+        )
+        fields[f"get_fhir_{spec.key}_user_link"] = strawberry.field(
+            resolver=_signed(user_link, [keyword("id", _ResourceId)], FhirUserLinkType),
+            name=f"getFhir{names.singular}UserLink",
+            description=(
+                f"Which end-user is linked to a {spec.resource_type}: the user id, or null when "
+                f"the record is not linked. Requires the `{permission_name(spec.key)}:read` "
+                "permission. Only on the `internal` connector."
+            ),
+        )
     if extras.list_query:
         limit = Annotated[
             int,
@@ -350,12 +441,16 @@ def _mutation_type(spec: ResourceSpec) -> type:
     model = getattr(fhir_resources, spec.resource_type)
     patch_model = getattr(fhir_resources, f"{spec.resource_type}Patch")
     out = output_type(model)
+    extras = EXTRAS.get(spec.key, ResourceExtras())
     create_input = input_type(model)
     patch_input = input_type(patch_model, name=f"Fhir{spec.resource_type}PatchInput")
 
     async def create(self, info, **kwargs):
-        """POST /<Resource>."""
+        """POST /<Resource> (with `?link_me=true` when `linkMe` is set)."""
         actor = require_gql_permission(info, permission_name(spec.key), "create")
+        link_me = bool(kwargs.get("link_me"))
+        if link_me:
+            _require_internal(spec)
         connector = get_container(info).core.fhir_client()
         translator = translator_for(spec)
         # The input object back to the FHIR document it stands for, checked against the model
@@ -363,7 +458,8 @@ def _mutation_type(spec: ResourceSpec) -> type:
         data = input_to_dict(kwargs["input"])
         model.model_validate(data)
         raw = await connector.post(
-            translator.list_path(),
+            # fhir-server links the new record to the caller's JWT `sub` when asked to.
+            translator.list_path() + ("?link_me=true" if link_me else ""),
             translator.to_wire_create(data),
             actor=actor,
             accept=translator.accept,
@@ -396,6 +492,28 @@ def _mutation_type(spec: ResourceSpec) -> type:
         connector = get_container(info).core.fhir_client()
         translator = translator_for(spec)
         await connector.delete(translator.item_path(kwargs["id"]), actor=actor)
+        return True
+
+    async def link_user(self, info, **kwargs):
+        """PUT /<Resource>/<id>/user: link an IAM user to the record."""
+        actor = require_gql_permission(info, permission_name(spec.key), "link")
+        _require_internal(spec)
+        connector = get_container(info).core.fhir_client()
+        raw = await connector.put(
+            translator_for(spec).user_link_path(kwargs["id"]),
+            {"user_id": kwargs["user_id"]},
+            actor=actor,
+        )
+        return _user_link(spec, raw)
+
+    async def unlink_user(self, info, **kwargs):
+        """DELETE /<Resource>/<id>/user: clear the link (the record itself is untouched)."""
+        actor = require_gql_permission(info, permission_name(spec.key), "link")
+        _require_internal(spec)
+        connector = get_container(info).core.fhir_client()
+        await connector.delete(
+            translator_for(spec).user_link_path(kwargs["id"]), actor=actor
+        )
         return True
 
     create_arg = Annotated[
@@ -440,6 +558,63 @@ def _mutation_type(spec: ResourceSpec) -> type:
             ),
         ),
     }
+    if extras.link_on_create:
+        # `linkMe` is a second argument of the create mutation, after the resource itself.
+        link_me_arg = Annotated[
+            bool,
+            strawberry.argument(
+                description=(
+                    "Link the new record to the calling user (self-signup): the user's own "
+                    f"`searchMyFhir...` then returns it. Needs only `{permission_name(spec.key)}"
+                    ":create`. Fails if that user is already linked to another record in the "
+                    "organization. Only on the `internal` connector."
+                )
+            ),
+        ]
+        fields[f"create_fhir_{spec.key}"] = strawberry.mutation(
+            resolver=_signed(
+                create,
+                [keyword("input", create_arg), keyword("link_me", link_me_arg, False)],
+                out,
+            ),
+            name=f"createFhir{names.singular}",
+            description=(
+                f"Create a new {spec.resource_type} from a genuine FHIR R4 payload. "
+                f"Requires the `{permission_name(spec.key)}:create` permission."
+            ),
+        )
+    if extras.user_link:
+        user_id_arg = Annotated[
+            str,
+            strawberry.argument(
+                description="The IAM user id (the user's JWT `sub`) to link to the record."
+            ),
+        ]
+        fields[f"link_fhir_{spec.key}_user"] = strawberry.mutation(
+            resolver=_signed(
+                link_user,
+                [keyword("id", _ResourceId), keyword("user_id", user_id_arg)],
+                FhirUserLinkType,
+            ),
+            name=f"linkFhir{names.singular}User",
+            description=(
+                f"Link an IAM user to a {spec.resource_type}, so that user's "
+                f"`searchMyFhir{names.plural}` returns it. Replaces any previous link; linking the "
+                "same user again changes nothing. A user can be linked to at most one record per "
+                f"organization. Requires the separate `{permission_name(spec.key)}:link` "
+                "permission (it is how a verification flow or an admin confirms who a person is). "
+                "Only on the `internal` connector."
+            ),
+        )
+        fields[f"unlink_fhir_{spec.key}_user"] = strawberry.mutation(
+            resolver=_signed(unlink_user, [keyword("id", _ResourceId)], bool),
+            name=f"unlinkFhir{names.singular}User",
+            description=(
+                f"Clear the user link of a {spec.resource_type}. Safe to repeat. The record "
+                f"itself is untouched. Requires the `{permission_name(spec.key)}:link` "
+                "permission. Returns true. Only on the `internal` connector."
+            ),
+        )
     # An append-only resource has no PATCH or DELETE on the backend, so offering the mutations
     # would only produce 405s: leave them out of the schema.
     if EXTRAS.get(spec.key, ResourceExtras()).append_only:

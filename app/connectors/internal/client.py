@@ -245,6 +245,28 @@ class InternalConnector:
         r = await self._http.patch(path, json=body, headers=extra_headers)
         return await self._handle(r)
 
+    async def put(self, path: str, data: dict, actor: AuthUser) -> dict:
+        """
+        Send a PUT request to fhir-server.
+
+        Not part of the Connector Protocol: it exists for fhir-server's own end-user link route
+        (`PUT /patients/{id}/user`), a feature no other backend has, so only this connector
+        offers it. The body is sent as given (that route's input rejects extra keys, so no
+        audit field is injected) and the caller's JWT is forwarded like every other write.
+
+        Args:
+            path:  fhir-server endpoint path, e.g. "/patients/10000/user".
+            data:  The request body, e.g. {"user_id": "user-abc123"}.
+            actor: Authenticated caller - `token` is forwarded as the Authorization header.
+
+        Returns:
+            The parsed JSON response.
+        """
+        r = await self._http.put(
+            path, json=data, headers={"Authorization": f"Bearer {actor.token}"}
+        )
+        return await self._handle(r)
+
     async def get(
         self,
         path: str,

@@ -7,6 +7,8 @@
 
 All 94 FHIR R4 resources of fhir-server, on `internal` and `medplum`, plus read-only terminology queries (`app/gql/terminology.py`, enabled by `terminology` in `routes.enabled`). **There is no per-resource code:** `app/gql/resource/builder.py` builds every resource's get / search / create / update / delete from its entry in `app/schemas/resource_catalog.py`, and one translator class per connector serves them all. See `README.md` for the layout. `dev-docs/` is planning and research material, not a description of the code (its README says which parts are current).
 
+Patient and Practitioner also have the user-link fields (`searchMy...`, `get...UserLink`, `link...User`, `unlink...User`, and `linkMe` on `createFhirPatient`): `ResourceExtras.user_link` / `link_on_create` in `app/gql/resource/extras.py`, `internal` connector only (see README, "Linking a user"). Any other fhir-server route that is not plain CRUD needs the same treatment.
+
 ## Adding/Changing a FHIR Resource — This Is Only Half
 
 This gateway sits in front of `D:\code\work\projects\fhir-server` (sibling repo). When a resource (or a field or search parameter) is asked for **"end to end,"** that means both repos. This repo's half:

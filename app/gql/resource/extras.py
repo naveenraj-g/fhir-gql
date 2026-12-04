@@ -43,6 +43,24 @@ def location_distances(result: Any) -> list[FhirLocationDistanceType]:
     return distances
 
 
+@strawberry.type(
+    description=(
+        "Which IAM end-user is linked to a Patient or Practitioner record. fhir-server keeps "
+        "this link on the record itself (it is not a FHIR element and never appears in the "
+        "resource); the linked user's own `searchMy...` query returns that record."
+    )
+)
+class FhirUserLinkType:
+    """The `{<resource>_id, user_id}` object fhir-server answers `/{id}/user` with."""
+
+    resource_id: str = strawberry.field(
+        description="The Patient or Practitioner id the link belongs to."
+    )
+    user_id: str | None = strawberry.field(
+        description="The linked IAM user id (a JWT `sub`), or null when the record is not linked."
+    )
+
+
 @dataclass(frozen=True)
 class ExtraField:
     """One additional field of a search result."""
@@ -71,6 +89,14 @@ class ResourceExtras:
     # An append-only resource (AuditEvent): fhir-server has no PATCH and no DELETE for it, so the
     # gateway offers create / get / search only and leaves out the update and delete mutations.
     append_only: bool = False
+    # Patient and Practitioner can be linked to the IAM user who acts as that record (fhir-server's
+    # `PUT|GET|DELETE /{id}/user` and the `/me` search). Adds `searchMyFhir<Plural>`,
+    # `getFhir<Type>UserLink`, `linkFhir<Type>User` and `unlinkFhir<Type>User`. This is a
+    # fhir-server feature, so it is only served on the `internal` connector.
+    user_link: bool = False
+    # Patient only: `createFhirPatient(linkMe: true)` links the new record to the caller on create
+    # (fhir-server's `?link_me=true`, a self-signup).
+    link_on_create: bool = False
 
 
 # resource key -> its additions. A resource not listed here has none.
@@ -91,6 +117,9 @@ EXTRAS: dict[str, ResourceExtras] = {
     # R4 says servers do not generally accept update or delete on audit records, and
     # fhir-server answers 405 to both.
     "audit_event": ResourceExtras(append_only=True),
+    # The two resources a user can be linked to; see ResourceExtras.user_link.
+    "patient": ResourceExtras(user_link=True, link_on_create=True),
+    "practitioner": ResourceExtras(user_link=True),
 }
 
 

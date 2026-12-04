@@ -124,6 +124,24 @@ fhir-server's terminology service (`/api/v1/terminology`) is exposed as read-onl
 caller's bearer token is forwarded to fhir-server. `fhir_profile` and `fhir_validate` have no
 GraphQL counterpart and are ignored if listed.
 
+## Linking a user to a Patient or Practitioner
+
+fhir-server can tie a Patient or Practitioner to the IAM user who acts as that record (the link is
+not a FHIR element and never appears in the resource). The gateway mirrors its routes for both
+resources (`ResourceExtras.user_link` in `app/gql/resource/extras.py`):
+
+| GraphQL | fhir-server | Permission |
+|---|---|---|
+| `searchMyFhirPatients` / `searchMyFhirPractitioners` | `GET /patients/me`, `/practitioners/me` | `<resource>:read` |
+| `getFhirPatientUserLink(id)` / `getFhirPractitionerUserLink(id)` | `GET /{id}/user` | `<resource>:read` |
+| `linkFhirPatientUser(id, userId)` / `linkFhirPractitionerUser(id, userId)` | `PUT /{id}/user` | `<resource>:link` |
+| `unlinkFhirPatientUser(id)` / `unlinkFhirPractitionerUser(id)` | `DELETE /{id}/user` | `<resource>:link` |
+| `createFhirPatient(input, linkMe: true)` | `POST /patients?link_me=true` (self-signup) | `patient:create` |
+
+`searchMy...` takes the same arguments and returns the same result as `searchFhir...`. These are a
+fhir-server feature, so they work on the `internal` connector only; on any other the field answers
+"not supported on the '<connector>' connector".
+
 ## Testing
 
 ```bash
