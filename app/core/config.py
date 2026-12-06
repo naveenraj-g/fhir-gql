@@ -265,6 +265,24 @@ class RoutesConfig(BaseModel):
 
     enabled: list[str] = Field(default_factory=list)
 
+    @field_validator("enabled", mode="after")
+    @classmethod
+    def _expand_all(cls, names: list[str]) -> list[str]:
+        """`all` stands for every resource in the generated catalog plus the
+        terminology queries, so a deployment can expose the whole API with
+        `ROUTES__ENABLED=["all"]` instead of listing ~95 names (and keeping
+        that list in step with fhir-server's by hand). Other names listed next
+        to `all` are kept (e.g. `fhir_profile`, which is accepted and ignored).
+        Imported here, not at the top: the catalog module is large and the
+        config module is imported by almost everything."""
+        if "all" not in names:
+            return names
+        from app.schemas.resource_catalog import CATALOG
+
+        expanded = {name for name in names if name != "all"}
+        expanded |= set(CATALOG) | {"terminology"}
+        return sorted(expanded)
+
 
 class Settings(BaseSettings):
     """

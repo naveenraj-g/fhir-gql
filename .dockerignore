@@ -1,0 +1,26 @@
+# Keep the build context small and keep secrets and local state out of images.
+
+# Secrets and per-machine config: real values reach the container as
+# environment variables, never baked into a layer.
+.env
+.env.*
+!.env.example
+secrets/
+
+# Virtualenv and caches (the image builds its own virtualenv)
+.venv/
+__pycache__/
+*.py[oc]
+.pytest_cache/
+.ruff_cache/
+
+# Not needed at runtime
+.git/
+.claude/
+tests/
+docs/
+dev-docs/
+docker/
+scripts/
+README.md
+CLAUDE.md
