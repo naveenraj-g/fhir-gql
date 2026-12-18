@@ -22,7 +22,7 @@ mirrors fhir-server's own app/core/config.py precedence and split:
   4. Field defaults (lowest precedence) — defined on the models below.
 
 `routes.enabled` (configs/config.yaml) mirrors fhir-server's list of the same
-name: app/gql/schema.py composes the root Query/Mutation only from the
+name: app/gql/fhir/schema.py composes the root Query/Mutation only from the
 resources named there. Not listed = its queries/mutations are not in the schema.
 """
 
@@ -260,7 +260,7 @@ class LogConfig(BaseModel):
 
 class RoutesConfig(BaseModel):
     """Which resources' GraphQL queries/mutations are exposed — resource names
-    are the keys of app.gql.schema.RESOURCES (e.g. "organization",
+    are the keys of app.gql.fhir.schema.RESOURCES (e.g. "organization",
     "location"). Unknown names fail at startup."""
 
     enabled: list[str] = Field(default_factory=list)
@@ -277,7 +277,7 @@ class RoutesConfig(BaseModel):
         config module is imported by almost everything."""
         if "all" not in names:
             return names
-        from app.schemas.resource_catalog import CATALOG
+        from app.schemas.fhir.resource_catalog import CATALOG
 
         expanded = {name for name in names if name != "all"}
         expanded |= set(CATALOG) | {"terminology"}
@@ -303,7 +303,7 @@ class Settings(BaseSettings):
     IAM_JWKS_URL: str = "http://localhost:5000/api/auth/jwks"
     IAM_ISSUER: str = "http://localhost:5000"
 
-    # Controls logging verbosity and GraphiQL exposure (see app/gql/schema.py).
+    # Controls logging verbosity and GraphiQL exposure (see app/gql/fhir/schema.py).
     # Accepted values: "development" | "staging" | "production"
     ENVIRONMENT: str = "development"
 

@@ -7,7 +7,7 @@ is otherwise silently exposed to. None of them affect non-browser clients
 (curl, httpx, mobile apps) — they are purely instructions to the browser.
 
 Content-Security-Policy is scoped to exclude the interactive documentation
-routes (Swagger UI at /docs, GraphiQL at /graphql) because both load their own
+routes (Swagger UI at /docs, GraphiQL at /gql/fhir) because both load their own
 JS/CSS assets that a strict `default-src 'none'` policy would block. Every
 other route returns plain JSON with no scripts/styles to allow, so the
 strictest possible policy is safe there.
@@ -19,7 +19,11 @@ from starlette.middleware.base import BaseHTTPMiddleware
 # Routes that render an interactive HTML UI with their own script/style assets.
 # CSP is skipped for these so Swagger UI / GraphiQL keep working; every other
 # route is a plain JSON response with nothing for a CSP to legitimately allow.
-_CSP_EXEMPT_PREFIXES = ("/docs", "/redoc", "/graphql")
+_CSP_EXEMPT_PREFIXES = ("/docs", "/redoc")
+
+# The GraphiQL pages, matched exactly: a prefix would also strip CSP from the JSON routes
+# underneath them, such as /gql/fhir/metadata. Add each new GraphQL API's path here.
+_CSP_EXEMPT_PATHS = ("/gql/fhir", "/gql/fhir/")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -54,7 +58,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
 
         # Skip CSP on the interactive doc UIs — see _CSP_EXEMPT_PREFIXES docstring.
-        if not request.url.path.startswith(_CSP_EXEMPT_PREFIXES):
+        path = request.url.path
+        if not (path.startswith(_CSP_EXEMPT_PREFIXES) or path in _CSP_EXEMPT_PATHS):
             # This is a JSON API: no route ever needs to load a script, style,
             # font, or frame, so the strictest possible policy is safe everywhere
             # else and requires no per-route tuning as new resources are added.

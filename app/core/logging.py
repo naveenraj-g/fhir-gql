@@ -174,7 +174,7 @@ def get_logger(name: str) -> logging.Logger:
 
     Wraps logging.getLogger so all modules obtain loggers the same way without
     importing the stdlib logging module directly. Pass __name__ as the argument
-    so log lines carry the full dotted module path (e.g. "app.gql.resource.builder").
+    so log lines carry the full dotted module path (e.g. "app.gql.fhir.resource.builder").
 
     Args:
         name: Typically __name__ of the calling module.

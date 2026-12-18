@@ -1,5 +1,5 @@
 """
-The terminology queries (app.gql.terminology), run against a fake terminology client.
+The terminology queries (app.gql.fhir.terminology), run against a fake terminology client.
 
 They check that each query reaches the right client method with the right arguments, that the
 caller's bearer token is forwarded (fhir-server requires one), and that the JSON the service
@@ -9,7 +9,7 @@ returns comes back as typed GraphQL fields.
 import asyncio
 from types import SimpleNamespace
 
-from app.gql.schema import schema
+from app.gql.fhir.schema import schema
 
 CONCEPT = {
     "id": 7,

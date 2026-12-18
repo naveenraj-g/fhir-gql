@@ -16,7 +16,7 @@ Container hierarchy:
                  FHIR HTTP client, and the Terminology HTTP client)
 
 Organization is the only FHIR resource this gateway exposes, and its
-GraphQL resolvers (app.gql.resource) don't need a domain sub-container
+GraphQL resolvers (app.gql.fhir.resource) don't need a domain sub-container
 of their own — they call `core.fhir_client()` directly and translate via
 app.connectors.translator_registry.translator_for(), with
 no per-resource client/service layer in between. A future resource added

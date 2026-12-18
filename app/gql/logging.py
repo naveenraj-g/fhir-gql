@@ -2,7 +2,7 @@
 One log line per GraphQL operation — the GraphQL-level complement to
 app.middleware.access_log.AccessLogMiddleware's HTTP-level line.
 
-Registered once on the schema (app/gql/schema.py) via Strawberry's
+Registered once on the schema (app/gql/fhir/schema.py) via Strawberry's
 SchemaExtension mechanism, so it covers every query/mutation/subscription
 across every resource automatically — no per-resolver code needed, same
 "no per-method logging code" ideal as app.core.logging.trace_methods, just

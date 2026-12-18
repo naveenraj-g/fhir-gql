@@ -32,7 +32,7 @@ def require_gql_permission(
 
     Reads the JWT payload from `request.state.user`, populated by
     `get_current_user` before the GraphQL router ever runs (see the
-    `dependencies=[Depends(get_current_user)]` on the `/graphql` mount in
+    `dependencies=[Depends(get_current_user)]` on the `/gql/fhir` mount in
     app/main.py). Raises HTTPException(403) on failure — the resolver's
     `@translate_errors` decorator (app.gql.errors) converts that into a
     GraphQLError so the client sees the same 403 semantics REST would give.

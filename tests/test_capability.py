@@ -1,12 +1,12 @@
 """
-The CapabilityStatement (app.gql.capability) must describe exactly the resources the GraphQL
+The CapabilityStatement (app.gql.fhir.capability) must describe exactly the resources the GraphQL
 schema serves, with the operations its fields really offer.
 """
 
 from app.core.config import settings
-from app.gql.capability import build_capability_statement
-from app.gql.schema import _enabled_resources, schema
-from app.schemas.resource_catalog import CATALOG
+from app.gql.fhir.capability import build_capability_statement
+from app.gql.fhir.schema import _enabled_resources, schema
+from app.schemas.fhir.resource_catalog import CATALOG
 
 STATEMENT = build_capability_statement("http://gateway.test")
 RESOURCES = {r["type"]: r for r in STATEMENT["rest"][0]["resource"]}

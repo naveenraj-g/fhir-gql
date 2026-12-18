@@ -6,6 +6,8 @@ This folder is a systematic feature inventory of [Medplum](https://github.com/me
 server (`packages/server`) and GraphQL engine (`packages/fhir-router/src/graphql`), read in full and
 compared feature-by-feature against what `fhir-gql` has today, to decide what's worth building next.
 
+**How the GraphQL API is generated (current code, explained simply):** see [`graphql-generation/`](graphql-generation/README.md).
+
 **Start here:** [`11-implementation-roadmap.md`](11-implementation-roadmap.md) is the master, phased
 build plan synthesizing everything below into a concrete order — read that first. It leans on
 [`10-resource-rollout-plan.md`](10-resource-rollout-plan.md) for which FHIR resources to add next, and

@@ -39,8 +39,8 @@ from app.core.redis import redis_client
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.di.container import Container
 from app.auth.dependencies import get_current_user
-from app.gql.capability import build_capability_statement
-from app.gql.schema import graphql_router
+from app.gql.fhir.capability import build_capability_statement
+from app.gql.fhir.schema import fhir_graphql_router
 from app.middleware.access_log import AccessLogMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
 
@@ -158,14 +158,14 @@ if settings.cors.enabled:
 # models, and REST can be rebuilt on top of them again later if needed.
 #
 # auth is NOT a router-level dependency here: GraphiQL's IDE shell is served
-# via GET /graphql, and a router-level Depends(get_current_user) would 401 a
+# via GET /gql/fhir, and a router-level Depends(get_current_user) would 401 a
 # browser's plain navigation before the IDE could ever load. Auth instead
 # runs inside app/gql/context.py's get_context() — see that module's
 # docstring for why, and why it's still equivalent to gating the whole
 # router would have been for every real query/mutation.
 app.include_router(
-    graphql_router,
-    prefix="/graphql",
+    fhir_graphql_router,
+    prefix="/gql/fhir",
 )
 
 
@@ -205,10 +205,10 @@ app.openapi = _custom_openapi  # type: ignore[method-assign]
 
 # ── CapabilityStatement ────────────────────────────────────────────────────────
 # FHIR's /metadata: what the gateway offers, built from routes.enabled and the catalog
-# (app/gql/capability.py), so it always matches the GraphQL schema. Like fhir-server's own
+# (app/gql/fhir/capability.py), so it always matches the GraphQL schema. Like fhir-server's own
 # /metadata it needs a valid bearer token.
 @app.get(
-    "/metadata",
+    "/gql/fhir/metadata",
     operation_id="get_capability_statement",
     summary="CapabilityStatement (FHIR R4 /metadata)",
     description=(

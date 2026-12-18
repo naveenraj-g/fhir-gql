@@ -1,7 +1,7 @@
 """`routes.enabled: [all]` expands to every catalog resource plus the terminology queries."""
 
 from app.core.config import RoutesConfig
-from app.schemas.resource_catalog import CATALOG
+from app.schemas.fhir.resource_catalog import CATALOG
 
 
 def test_all_expands_to_the_whole_catalog():

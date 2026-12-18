@@ -1,6 +1,6 @@
 """
 Organization and Location on the GraphQL gateway, now that their types come from the shared,
-generated FHIR R4 models (app.schemas.fhir_resources via app.gql.fhir_types).
+generated FHIR R4 models (app.schemas.fhir.resources via app.gql.fhir.fhir_types).
 
 A fake connector stands in for the backend, so these tests check what the gateway does with the
 FHIR JSON it receives and what it sends: the whole R4 resource is queryable, a record that lacks an
@@ -12,7 +12,7 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
-from app.gql.schema import schema
+from app.gql.fhir.schema import schema
 
 # A caller holding every permission the tests need.
 USER = {
@@ -169,7 +169,7 @@ def test_the_schema_publishes_hl7_descriptions():
 def test_medplum_patch_is_built_from_the_same_fragment():
     """The medplum connector turns the caller's merge-patch into an RFC 6902 array."""
     from app.connectors.medplum.translators import MedplumResourceTranslator
-    from app.schemas.resource_catalog import CATALOG
+    from app.schemas.fhir.resource_catalog import CATALOG
 
     ops = MedplumResourceTranslator(CATALOG["organization"]).to_wire_patch(
         {"active": False, "alias": ["B"]}

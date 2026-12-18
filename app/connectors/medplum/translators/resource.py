@@ -10,7 +10,7 @@ Patch array (see app.connectors.medplum.json_patch).
 # Shared with the internal translator: both backends speak FHIR R4 search.
 from app.connectors.fhir_search import build_search_params
 from app.connectors.medplum.json_patch import to_json_patch
-from app.schemas.resource_spec import ResourceSpec
+from app.schemas.fhir.resource_spec import ResourceSpec
 
 
 class MedplumResourceTranslator:

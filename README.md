@@ -9,7 +9,7 @@ them for another resource returns a "not supported" (501) error.
 
 ```
 Client (web / mobile / AI agent)
-        │  HTTPS — GraphQL (POST /graphql), JWT Bearer
+        │  HTTPS — GraphQL (POST /gql/fhir), JWT Bearer
         ▼
    fhir-gql  (this service: auth, RBAC, rate limit, schema)
         │  one active connector, chosen by config
@@ -24,7 +24,7 @@ GraphQL is the only transport — there is no REST layer. `GET /health` exists f
 ## How a request flows
 
 ```
-GraphQL resolver (built per resource by app/gql/resource/builder.py)
+GraphQL resolver (built per resource by app/gql/fhir/resource/builder.py)
   → require_gql_permission(info, "<resource>", "<action>")   # JWT claims → RBAC
   → active connector (app/connectors/<name>/client.py)       # the HTTP call
       paths / search params / PATCH body from the active translator
@@ -59,7 +59,7 @@ warnings for ignored parameters). Organization and Location also keep the older 
 operations (`/me`, linking a user) are not exposed.
 
 Which resources are in the schema is set by `routes.enabled` in `configs/config.yaml` (names are
-the keys of `app/schemas/resource_catalog.py`); a restart is required.
+the keys of `app/schemas/fhir/resource_catalog.py`); a restart is required.
 
 **Per-connector capabilities** (which operations and FHIR search parameters each backend supports, and how it behaves
 when one is not supported) are in [`docs/connector-capabilities.md`](docs/connector-capabilities.md).
@@ -76,9 +76,10 @@ app/
 ├── di/            # dependency-injector container
 ├── errors/        # auth errors
 ├── fhir_client/   # terminology client
-├── gql/           # schema.py, context, permissions, errors, shared search types,
-│                  # fhir_types.py (types from the models), resource/ (the shared builder)
-├── schemas/       # generated: FHIR R4 models + resource_catalog.py (synced from fhir-server)
+├── gql/           # shared by every GraphQL API: context, permissions, errors, logging
+│   └── fhir/      # the FHIR API (/gql/fhir): schema.py, fhir_types.py, search types,
+│                  # terminology, capability, resource/ (the shared builder)
+├── schemas/fhir/  # generated: FHIR R4 models + resource_catalog.py (synced from fhir-server)
 └── middleware/    # access log, Redis-backed rate limiting
 configs/           # config.yaml (behaviour) and connectors/<name>.yaml (per-connector settings)
 docker/connectors/openemr/   # a local OpenEMR for connector experiments
@@ -117,7 +118,7 @@ just dev                       # uvicorn app.main:app --port 8005 --reload
 ## Terminology
 
 fhir-server's terminology service (`/api/v1/terminology`) is exposed as read-only GraphQL queries
-(`app/gql/terminology.py`): `searchTerminologyConcepts`, `terminologyConceptsForField`,
+(`app/gql/fhir/terminology.py`): `searchTerminologyConcepts`, `terminologyConceptsForField`,
 `lookupTerminologyConcept`, `lookupTerminologyConcepts`, `validateTerminologyCode`,
 `translateTerminologyConcept`, `terminologyCodeSystems`, `terminologyValueSets` and
 `expandTerminologyValueSet`. It is switched on by listing `terminology` in `routes.enabled`; the
@@ -128,7 +129,7 @@ GraphQL counterpart and are ignored if listed.
 
 fhir-server can tie a Patient or Practitioner to the IAM user who acts as that record (the link is
 not a FHIR element and never appears in the resource). The gateway mirrors its routes for both
-resources (`ResourceExtras.user_link` in `app/gql/resource/extras.py`):
+resources (`ResourceExtras.user_link` in `app/gql/fhir/resource/extras.py`):
 
 | GraphQL | fhir-server | Permission |
 |---|---|---|
@@ -158,11 +159,11 @@ backend, so point it at a test instance.
 A resource added to fhir-server needs no gateway code:
 
 1. `uv run python scripts/sync_schemas.py` - copies the models and regenerates
-   `app/schemas/resource_catalog.py` (name, path, search parameters, includes).
+   `app/schemas/fhir/resource_catalog.py` (name, path, search parameters, includes).
 2. Add its key to `routes.enabled` in `configs/config.yaml`.
 3. Add a payload for it to `PAYLOADS` in `scripts/live_check.py` and run the check on **both**
    `internal` and `medplum`.
 
 Run step 1 again whenever a model or search parameter changes. Per-resource behaviour beyond the
-shared shape goes in `app/gql/resource/extras.py`. The fhir-server half of "end to end" is in that
+shared shape goes in `app/gql/fhir/resource/extras.py`. The fhir-server half of "end to end" is in that
 repo's `CLAUDE.md`.

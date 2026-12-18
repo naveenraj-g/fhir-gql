@@ -2,19 +2,19 @@
 Per-request context for the GraphQL endpoint.
 
 Strawberry calls `get_context()` on *every* HTTP request to the endpoint —
-including the plain `GET /graphql` that serves the GraphiQL IDE's HTML/JS
+including the plain `GET /gql/fhir` that serves the GraphiQL IDE's HTML/JS
 shell — and does so before it decides whether to render that IDE or execute
 an operation (see `should_render_graphql_ide` in
 strawberry/http/base.py). That ordering is why auth can't simply be a
 router-level FastAPI `dependencies=[Depends(get_current_user)]` the way a
 REST router's would be: gating the whole router would 401 a browser's bare
-navigation to `GET /graphql`, which cannot attach an `Authorization` header.
+navigation to `GET /gql/fhir`, which cannot attach an `Authorization` header.
 
 Instead, this module mirrors Strawberry's own IDE-vs-operation predicate:
 skip auth only for the exact request shape that renders the IDE (`GET` with
 no `query` parameter); authenticate everything else. Combined with
-`allow_queries_via_get=False` (app/gql/schema.py) — which stops a GraphQL
-operation from ever being smuggled in as `GET /graphql?query=...` to dodge
+`allow_queries_via_get=False` (app/gql/fhir/schema.py) — which stops a GraphQL
+operation from ever being smuggled in as `GET /gql/fhir?query=...` to dodge
 this check — every real query/mutation still goes through `get_current_user`,
 just called from here instead of as a Depends().
 """
@@ -57,7 +57,7 @@ def get_container(info: strawberry.types.Info) -> Container:
     app.main — reusing them here would make every resolver's correctness
     depend on that import having already happened somewhere in the process,
     which is exactly the kind of import-order fragility that broke in
-    testing (calling them from a process that only imported app.gql.schema,
+    testing (calling them from a process that only imported app.gql.fhir.schema,
     never app.main, silently returned the unresolved `Depends(...)` sentinel
     instead of a service instance). `request.app.container` has no such
     dependency: by the time any request reaches a resolver, `app.main` has

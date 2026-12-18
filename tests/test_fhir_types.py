@@ -1,9 +1,9 @@
-"""app.gql.fhir_types: GraphQL types derived from the generated FHIR R4 models."""
+"""app.gql.fhir.fhir_types: GraphQL types derived from the generated FHIR R4 models."""
 
 import strawberry
 
-import app.schemas.fhir_resources as fr
-from app.gql.fhir_types import input_to_dict, input_type, output_type
+import app.schemas.fhir.resources as fr
+from app.gql.fhir.fhir_types import input_to_dict, input_type, output_type
 
 # Every resource model (the merge-patch variants and the base class are not resources).
 RESOURCES = sorted(

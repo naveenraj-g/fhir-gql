@@ -30,7 +30,7 @@ from app.connectors.oracle_health.translators import (
     OracleHealthOrganizationTranslator,
 )
 from app.core.config import settings
-from app.schemas.resource_spec import ResourceSpec
+from app.schemas.fhir.resource_spec import ResourceSpec
 
 # Connectors whose one translator class handles every resource.
 _GENERIC = {

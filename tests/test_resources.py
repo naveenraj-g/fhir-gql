@@ -2,7 +2,7 @@
 Every resource on the gateway: the catalog, the schema built from it, and what each operation
 sends to each connector.
 
-The behaviour is shared code (app.gql.resource), so these tests run it once per catalog entry with
+The behaviour is shared code (app.gql.fhir.resource), so these tests run it once per catalog entry with
 a fake connector: a resource added to the catalog is covered without writing anything here.
 """
 
@@ -11,14 +11,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.gql.resource.extras import EXTRAS, permission_name
+from app.gql.fhir.resource.extras import EXTRAS, permission_name
 
 from app.connectors.translator_registry import translator_for
 from app.core.config import settings
-from app.gql.resource import names_for
-from app.gql.resource.search_args import graphql_name
-from app.gql.schema import schema
-from app.schemas.resource_catalog import CATALOG
+from app.gql.fhir.resource import names_for
+from app.gql.fhir.resource.search_args import graphql_name
+from app.gql.fhir.schema import schema
+from app.schemas.fhir.resource_catalog import CATALOG
 
 KEYS = sorted(CATALOG)
 

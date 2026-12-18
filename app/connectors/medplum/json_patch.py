@@ -23,7 +23,7 @@ def to_json_patch(data: dict) -> list[dict]:
 
     Every supplied key gets its own "add" op (which also replaces an existing value). A key whose
     value is `None` means "clear this element" (an explicit null in the GraphQL update, see
-    app.gql.fhir_types.patch_input_to_dict) and becomes a "remove" op instead. Note RFC 6902 makes
+    app.gql.fhir.fhir_types.patch_input_to_dict) and becomes a "remove" op instead. Note RFC 6902 makes
     "remove" of a path that does not exist an error, so a client should only clear an element the
     record actually has."""
     return [

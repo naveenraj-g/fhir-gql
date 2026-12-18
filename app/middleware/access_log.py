@@ -1,7 +1,7 @@
 """One log line per GraphQL HTTP request — the record that a request
 happened at all, mirroring fhir-server's app/middleware/access_log.py.
 
-Deliberately scoped to `/graphql` only, not every path this service serves.
+Deliberately scoped to `/gql/fhir` only, not every path this service serves.
 Bringing fhir-server's logging architecture over was asked for the GraphQL
 layer specifically — REST's own routers (app/routers/*.py) get no new
 logging here; that's a separate decision for later.
@@ -28,12 +28,16 @@ from app.core.request_context import get_request_actor
 
 logger = get_logger(__name__)
 
+# The GraphQL endpoints that get an access line, matched exactly so that plain JSON routes
+# below them (/gql/fhir/metadata) are left out. Add each new GraphQL API's path here.
+_GRAPHQL_PATHS = ("/gql/fhir", "/gql/fhir/")
+
 
 class AccessLogMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
 
-        if not path.startswith("/graphql"):
+        if path not in _GRAPHQL_PATHS:
             return await call_next(request)
 
         started = time.perf_counter()

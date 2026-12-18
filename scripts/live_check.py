@@ -14,7 +14,7 @@ For each resource it:
 Records are created in dependency order (a Slot needs a Schedule) and deleted in reverse, so the
 backend is left as it was found. It writes to the backend: point it at a test instance only.
 
-    uv run python scripts/live_check.py <token-file> [--url http://127.0.0.1:8005/graphql]
+    uv run python scripts/live_check.py <token-file> [--url http://127.0.0.1:8005/gql/fhir]
         [--only patient,observation] [--report report.json]
 
 The token needs `<resource>:create|read|update|delete` for every resource checked, and the
@@ -32,11 +32,11 @@ from pathlib import Path
 # Make `app` importable when the script is run from the repo root.
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from app.gql.resource import names_for
-from app.gql.resource.extras import EXTRAS
-from app.gql.resource.search_args import graphql_name
-from app.gql.schema import schema
-from app.schemas.resource_catalog import CATALOG
+from app.gql.fhir.resource import names_for
+from app.gql.fhir.resource.extras import EXTRAS
+from app.gql.fhir.resource.search_args import graphql_name
+from app.gql.fhir.schema import schema
+from app.schemas.fhir.resource_catalog import CATALOG
 
 _BASE = "https://fhir-server.dev/fhir"
 # The one element the update step writes: every resource has it.
@@ -704,7 +704,7 @@ def main() -> int:
     """Run the check and print one line per resource; exit 1 on any CRUD failure."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("token_file")
-    parser.add_argument("--url", default="http://127.0.0.1:8005/graphql")
+    parser.add_argument("--url", default="http://127.0.0.1:8005/gql/fhir")
     parser.add_argument(
         "--only", help="comma-separated resource keys (dependencies included)"
     )

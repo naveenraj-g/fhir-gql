@@ -8,7 +8,7 @@ the gateway sends (path, body, permission) without a backend.
 import pytest
 
 from app.core.config import settings
-from app.gql.schema import schema
+from app.gql.fhir.schema import schema
 from tests.test_resources import USER, FakeConnector, run
 
 # resource key -> (type, plural, the id field fhir-server answers the link with)

@@ -1,6 +1,6 @@
 """
 The connector interface — the one seam between this gateway's GraphQL
-resolvers (app.gql.resource) and whatever system actually stores
+resolvers (app.gql.fhir.resource) and whatever system actually stores
 the data.
 
 Why this exists: a resolver is written against four HTTP-shaped verbs —

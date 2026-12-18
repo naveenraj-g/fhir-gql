@@ -72,8 +72,8 @@ logging:
 
 routes:
   # Resources whose GraphQL queries/mutations are composed into the schema at
-  # startup (app/gql/schema.py). Not listed = not in the schema. Names are the
-  # keys of app/schemas/resource_catalog.py. Restart required.
+  # startup (app/gql/fhir/schema.py). Not listed = not in the schema. Names are the
+  # keys of app/schemas/fhir/resource_catalog.py. Restart required.
   enabled:
     - activity_definition
     - allergy_intolerance
@@ -160,7 +160,7 @@ routes:
     - organization_affiliation
     - payment_notice
     - payment_reconciliation
-    # The read-only terminology queries (app/gql/terminology.py) - not a FHIR resource.
+    # The read-only terminology queries (app/gql/fhir/terminology.py) - not a FHIR resource.
     - terminology
     - person
     - provenance
