@@ -2,7 +2,7 @@
 Sliding-window rate limiting middleware with Redis and in-process fallback.
 
 Algorithm:
-  Each unique client+method combination gets a sliding window tracked as a Redis
+  Each unique client+kind (read or write) combination gets a sliding window tracked as a Redis
   sorted set where every member is a request timestamp and the score is the same
   timestamp value. On each request:
     1. Remove all members with a score older than `now - window_seconds` (expired).
@@ -19,6 +19,10 @@ Fallback:
   fallback is NOT safe in multi-process or multi-instance deployments — each worker
   maintains its own counters and the effective limit multiplies by the number of workers.
   The fallback logs an error so the operator knows protection is degraded.
+
+Read or write:
+  Decided by `app/middleware/request_kind.py`: the HTTP method for ordinary REST calls, and the operation type for
+  GraphQL (every GraphQL call is a POST, so a query is a read and a mutation a write).
 
 Client identification:
   - Authenticated requests: use the JWT `sub` claim (user ID) — ensures per-user limits
@@ -40,6 +44,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.logging import get_logger
+from app.middleware.request_kind import is_read_request
 
 logger = get_logger(__name__)
 
@@ -76,9 +81,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     Sliding-window rate limiter that uses Redis as the primary store and falls back
     to an in-process store when Redis is unavailable.
 
-    Separate limits are applied to read (GET/HEAD/OPTIONS) and write (POST/PATCH/DELETE)
-    operations because reads are significantly more frequent in a clinical UI and
-    a lower write limit reduces the blast radius of a compromised or runaway client.
+    Separate limits are applied to reads and writes because reads are significantly more
+    frequent in a clinical UI and a lower write limit reduces the blast radius of a
+    compromised or runaway client. A REST call is a read when its method is GET, HEAD or
+    OPTIONS; a GraphQL call is a read when its operation is a query or subscription (see
+    `request_kind.py`).
     """
 
     def __init__(
@@ -91,8 +98,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         """
         Args:
             app:            The ASGI application to wrap (passed by Starlette).
-            read_limit:     Max GET/HEAD/OPTIONS requests per client per window.
-            write_limit:    Max POST/PATCH/DELETE requests per client per window.
+            read_limit:     Max read requests (GET/HEAD/OPTIONS, GraphQL queries) per client per window.
+            write_limit:    Max write requests (POST/PUT/PATCH/DELETE, GraphQL mutations) per client per window.
             window_seconds: Duration of the sliding window in seconds.
         """
         super().__init__(app)
@@ -122,7 +129,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         server (uvicorn with one worker) but NOT across multiple processes.
 
         Args:
-            key:   The rate-limit key (e.g. "rate:<client_id>:<METHOD>").
+            key:   The rate-limit key (e.g. "rate:<client_id>:<read|write>").
             limit: The maximum number of requests allowed in the window.
 
         Returns:
@@ -163,7 +170,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         Args:
             redis: The async Redis client from app.state.redis.
-            key:   The rate-limit key (e.g. "rate:<client_id>:<METHOD>").
+            key:   The rate-limit key (e.g. "rate:<client_id>:<read|write>").
             limit: The maximum number of requests allowed in the window.
 
         Returns:
@@ -238,12 +245,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         # Apply separate limits for read vs. write operations to allow a higher
         # throughput for reads (which are more frequent in a clinical dashboard).
-        is_read = request.method in ("GET", "HEAD", "OPTIONS")
-        limit = self.read_limit if is_read else self.write_limit
+        # A GraphQL query is a read and a mutation a write, though both are POSTs.
+        kind = "read" if await is_read_request(request) else "write"
+        limit = self.read_limit if kind == "read" else self.write_limit
 
-        # Rate-limit key format: "rate:<client_id>:<METHOD>" — includes the HTTP method
-        # so read and write budgets are tracked independently for the same client.
-        key = f"rate:{client_id}:{request.method}"
+        # Rate-limit key format: "rate:<client_id>:<read|write>" — read and write
+        # budgets are tracked independently for the same client.
+        key = f"rate:{client_id}:{kind}"
 
         # Retrieve the Redis client attached to app.state during the lifespan startup.
         # Will be None if Redis was unavailable at startup.
@@ -278,6 +286,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 extra={
                     "client_id": client_id,
                     "method": request.method,
+                    "kind": kind,
                     "path": path,
                     "limit": limit,
                     "backend": backend,

@@ -74,9 +74,13 @@ class InternalConnector:
                       All path arguments passed to post/get/patch/delete are appended
                       to this base URL by httpx automatically.
         """
-        # timeout=10.0 seconds balances user-facing latency with avoiding indefinite
-        # hangs if fhir-server is slow or unreachable. Adjust if bulk operations
-        # are introduced that legitimately take longer.
+        # timeout=20.0 seconds balances user-facing latency with avoiding indefinite
+        # hangs if fhir-server is slow or unreachable. It was 10 s, but fhir-server's
+        # write validation can take longer than that when cold or busy (a vitals
+        # reading is written as several Observations): the gateway then gave up and
+        # reported an error while the write still completed, and the user's retry
+        # made a duplicate. Adjust if bulk operations are introduced that
+        # legitimately take longer.
         # follow_redirects=True: FastAPI routers emit 307 Temporary Redirect when a
         # trailing-slash variant of a URL is requested (e.g. /organizations →
         # /organizations/). Without this flag httpx returns the 307 as-is and the
@@ -84,7 +88,7 @@ class InternalConnector:
         self._http = httpx.AsyncClient(
             base_url=base_url,
             headers={"Content-Type": "application/json"},
-            timeout=10.0,
+            timeout=20.0,
             follow_redirects=True,
         )
 

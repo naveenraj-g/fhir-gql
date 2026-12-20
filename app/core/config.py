@@ -216,7 +216,9 @@ class RedisConfig(BaseModel):
 class RateLimitConfig(BaseModel):
     """Sliding-window limits enforced by RateLimitMiddleware
     (app/middleware/rate_limit.py). Reads get a higher allowance than writes
-    because reads are expected to be far more frequent in a clinical UI."""
+    because reads are expected to be far more frequent in a clinical UI. A REST
+    call is judged by its HTTP method; a GraphQL call (always a POST) by its
+    operation: a query is a read, a mutation a write (app/middleware/request_kind.py)."""
 
     read_limit: int = 100
     write_limit: int = 20
