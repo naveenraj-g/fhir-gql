@@ -233,6 +233,7 @@ CATALOG: dict[str, ResourceSpec] = {
             "ActivityDefinition:derived-from",
             "ActivityDefinition:predecessor",
             "ActivityDefinition:successor",
+            "ChargeItemDefinition:instance",
             "PlanDefinition:definition",
         ),
     ),
@@ -1402,6 +1403,21 @@ CATALOG: dict[str, ResourceSpec] = {
                 example="https://fhir-server.dev/fhir/identifier-system/charge-item-definition|CID-1",
             ),
             SearchParamSpec(
+                name="instance",
+                type="reference",
+                description="Instances this definition applies to: a Medication, Substance, Device, DeviceDefinition, ActivityDefinition, PlanDefinition or HealthcareService. Not an R5 search parameter: this server adds it.",
+                example="HealthcareService/150001",
+                targets=(
+                    "ActivityDefinition",
+                    "Device",
+                    "DeviceDefinition",
+                    "HealthcareService",
+                    "Medication",
+                    "PlanDefinition",
+                    "Substance",
+                ),
+            ),
+            SearchParamSpec(
                 name="jurisdiction",
                 type="token",
                 description="Intended jurisdiction for the charge item definition",
@@ -1438,7 +1454,7 @@ CATALOG: dict[str, ResourceSpec] = {
                 example="1.0",
             ),
         ),
-        includes=(),
+        includes=("ChargeItemDefinition:instance",),
         revincludes=(),
     ),
     "claim": ResourceSpec(
@@ -2962,6 +2978,7 @@ CATALOG: dict[str, ResourceSpec] = {
             "CarePlan:performer",
             "ChargeItem:enterer",
             "ChargeItem:performer-actor",
+            "ChargeItemDefinition:instance",
             "Claim:detail-udi",
             "Claim:item-udi",
             "Claim:procedure-udi",
@@ -4588,6 +4605,7 @@ CATALOG: dict[str, ResourceSpec] = {
             "Appointment:actor",
             "AppointmentResponse:actor",
             "CarePlan:performer",
+            "ChargeItemDefinition:instance",
             "Communication:recipient",
             "Communication:sender",
             "CommunicationRequest:recipient",
@@ -6059,6 +6077,7 @@ CATALOG: dict[str, ResourceSpec] = {
         includes=("Medication:ingredient", "Medication:manufacturer"),
         revincludes=(
             "AdverseEvent:substance",
+            "ChargeItemDefinition:instance",
             "Flag:subject",
             "Group:member",
             "Medication:ingredient",
@@ -8174,6 +8193,7 @@ CATALOG: dict[str, ResourceSpec] = {
             "PlanDefinition:successor",
         ),
         revincludes=(
+            "ChargeItemDefinition:instance",
             "PlanDefinition:composed-of",
             "PlanDefinition:definition",
             "PlanDefinition:depends-on",
@@ -10113,6 +10133,7 @@ CATALOG: dict[str, ResourceSpec] = {
         includes=("Substance:substance-reference",),
         revincludes=(
             "AdverseEvent:substance",
+            "ChargeItemDefinition:instance",
             "Group:member",
             "Medication:ingredient",
             "MedicationKnowledge:ingredient",
