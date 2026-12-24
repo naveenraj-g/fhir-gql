@@ -19,7 +19,9 @@ Queries:
   translateTerminologyConcept    the stored mappings of a code into another code system
   terminologyCodeSystems         every loaded code system
   terminologyValueSets           value sets, optionally filtered
-  expandTerminologyValueSet      the concepts of one value set
+  expandTerminologyValueSet      the concepts of one value set, by its numeric id
+  expandTerminologyValueSetByUrl the same, by canonical URL (no id lookup first), with definitions
+  validateCodeInValueSet         is this code a member of the value set with this canonical URL
 """
 
 from typing import Annotated, Any
@@ -41,6 +43,10 @@ class TerminologyConcept:
     display: str = strawberry.field(description="The human-readable name of the code.")
     definition: str | None = strawberry.field(
         default=None, description="The code system's definition, when it has one."
+    )
+    synonyms: list[str] = strawberry.field(
+        default_factory=list,
+        description="Everyday names of the code (e.g. `sugar test`), sorted. Empty when it has none.",
     )
     active: bool = strawberry.field(
         default=True, description="False when the code system has retired the code."
@@ -203,6 +209,33 @@ class TerminologyValueSetExpansion:
     concepts: list[TerminologyConcept] = strawberry.field(description="This page.")
 
 
+@strawberry.type(description="The concepts of one value set, found by its canonical URL.")
+class TerminologyUrlExpansion:
+    """Result of `expandTerminologyValueSetByUrl`."""
+
+    url: str = strawberry.field(description="Canonical URL of the value set.")
+    name: str | None = strawberry.field(default=None, description="Machine-friendly name.")
+    title: str | None = strawberry.field(default=None, description="Human title.")
+    version: str | None = strawberry.field(default=None, description="Value set version.")
+    total: int = strawberry.field(description="Concepts across all pages.")
+    limit: int = strawberry.field(description="Page size used.")
+    offset: int = strawberry.field(description="Records skipped.")
+    concepts: list[TerminologyConcept] = strawberry.field(
+        description="This page. Each has its definition and synonyms when the terminology service stores them."
+    )
+
+
+@strawberry.type(description="Whether a code is a member of a value set (FHIR $validate-code).")
+class ValueSetCodeValidation:
+    """Result of `validateCodeInValueSet`."""
+
+    result: bool = strawberry.field(description="True when the code is in the value set.")
+    message: str = strawberry.field(default="", description="Why, in words.")
+    display: str | None = strawberry.field(
+        default=None, description="The code's display text, when it exists."
+    )
+
+
 @strawberry.input(description="A system + code pair to look up.")
 class TerminologyCodeInput:
     """One item of a batch lookup."""
@@ -223,6 +256,7 @@ def _concept(raw: dict | None) -> TerminologyConcept | None:
         code=raw["code"],
         display=raw["display"],
         definition=raw.get("definition"),
+        synonyms=list(raw.get("synonyms") or []),
         active=raw.get("active", True),
         system=raw.get("system", ""),
         system_name=raw.get("system_name", ""),
@@ -487,6 +521,101 @@ class TerminologyQuery:
             limit=raw["limit"],
             offset=raw["offset"],
             value_sets=[_value_set(v) for v in raw.get("data", [])],
+        )
+
+    @strawberry.field(
+        name="expandTerminologyValueSetByUrl",
+        description=(
+            "The concepts of one value set, found by its canonical URL (for example "
+            "`https://hms.drgodly.com/fhir/ValueSet/kumaran-orderable-services`), in ONE call: no id "
+            "lookup first. Each concept carries the definition the terminology service stores. An "
+            "unknown URL is a 404 error."
+        ),
+    )
+    @translate_errors
+    async def expand_terminology_value_set_by_url(
+        self,
+        info: strawberry.types.Info,
+        url: Annotated[
+            str, strawberry.argument(description="Canonical URL of the value set.")
+        ],
+        q: Annotated[
+            str | None, strawberry.argument(description="Text filter within the set.")
+        ] = None,
+        limit: _Limit = 50,
+        offset: _Offset = 0,
+    ) -> TerminologyUrlExpansion:
+        client, token = _call(info)
+        raw = await client.expand_value_set_by_url(url, q, limit, offset, token=token)
+        expansion = raw.get("expansion") or {}
+        contains = expansion.get("contains") or []
+
+        # The FHIR operation answers system, code and display only. The definitions (and the
+        # concept ids and system names) come from one batch lookup, so the caller still makes
+        # ONE call. A code the lookup does not find keeps what the expansion said.
+        found: dict[tuple[str, str], dict] = {}
+        if contains:
+            batch = await client.lookup_batch(
+                [{"system": c.get("system", ""), "code": c["code"]} for c in contains],
+                token=token,
+            )
+            for item in batch.get("results", []):
+                concept = item.get("concept") if item.get("found") else None
+                if concept:
+                    found[(concept.get("system", ""), concept["code"])] = concept
+
+        concepts: list[TerminologyConcept] = []
+        for c in contains:
+            known = found.get((c.get("system", ""), c["code"]))
+            concepts.append(
+                _concept(known)
+                if known
+                else TerminologyConcept(
+                    id=0,
+                    code=c["code"],
+                    display=c.get("display", ""),
+                    system=c.get("system", ""),
+                )
+            )
+
+        return TerminologyUrlExpansion(
+            url=raw.get("url", url),
+            name=raw.get("name"),
+            title=raw.get("title"),
+            version=raw.get("version"),
+            total=expansion.get("total", len(concepts)),
+            limit=limit,
+            offset=offset,
+            concepts=concepts,
+        )
+
+    @strawberry.field(
+        name="validateCodeInValueSet",
+        description=(
+            "Is this code a member of the value set with this canonical URL (FHIR "
+            "`ValueSet/$validate-code`)? Use it to check a code an AI model or a client suggested "
+            "before saving it. A code outside the set answers `result: false`; an unknown value set "
+            "is an error."
+        ),
+    )
+    @translate_errors
+    async def validate_code_in_value_set(
+        self,
+        info: strawberry.types.Info,
+        url: Annotated[
+            str, strawberry.argument(description="Canonical URL of the value set.")
+        ],
+        system: Annotated[
+            str, strawberry.argument(description="Canonical URL of the code system.")
+        ],
+        code: Annotated[str, strawberry.argument(description="The code.")],
+    ) -> ValueSetCodeValidation:
+        client, token = _call(info)
+        raw = await client.validate_code_in_value_set(url, system, code, token=token)
+        return ValueSetCodeValidation(
+            result=bool(raw.get("result")),
+            message=raw.get("message", ""),
+            display=raw.get("display"),
         )
 
     @strawberry.field(

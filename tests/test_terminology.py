@@ -65,7 +65,14 @@ class FakeTerminology:
 
     async def lookup_batch(self, items, token=None):
         self.calls.append(("batch", tuple(map(tuple, (i.items() for i in items))), token))
-        return {"results": [{"found": False} for _ in items]}
+        # E11 is a stored concept with a definition; any other code is unknown.
+        stored = {**CONCEPT, "definition": "A sugar problem.", "synonyms": ["sugar", "diabetes"]}
+        return {
+            "results": [
+                {"found": True, "concept": stored} if i["code"] == "E11" else {"found": False}
+                for i in items
+            ]
+        }
 
     async def validate(self, resource, field, system, code, token=None):
         self.calls.append(("validate", (resource, field, system, code), token))
@@ -106,6 +113,26 @@ class FakeTerminology:
             "offset": offset,
             "concepts": [CONCEPT],
         }
+
+    async def expand_value_set_by_url(self, url, q, limit, offset, token=None):
+        self.calls.append(("expand_url", (url, q, limit, offset), token))
+        return {
+            "resourceType": "ValueSet",
+            "url": url,
+            "name": "orderable",
+            "title": "Orderable",
+            "expansion": {
+                "total": 2,
+                "contains": [
+                    {"system": CONCEPT["system"], "code": "E11", "display": "diabetes"},
+                    {"system": "http://loinc.org", "code": "NEW-1", "display": "not stored"},
+                ],
+            },
+        }
+
+    async def validate_code_in_value_set(self, url, system, code, token=None):
+        self.calls.append(("validate_url", (url, system, code), token))
+        return {"result": code == "E11", "message": "checked", "display": "diabetes"}
 
 
 def run(query: str, client: FakeTerminology):
@@ -189,3 +216,41 @@ def test_translate_code_systems_and_value_sets():
     assert data["terminologyValueSets"] == {"total": 1, "valueSets": [{"id": 3}]}
     assert data["expandTerminologyValueSet"]["concepts"] == [{"code": "E11"}]
     assert ("expand", (3, None, 50, 0), "caller-jwt") in fake.calls
+
+
+def test_expand_by_url_is_one_call_with_definitions():
+    fake = FakeTerminology()
+    result = run(
+        '{ expandTerminologyValueSetByUrl(url: "https://x/ValueSet/orderable", q: "sug", limit: 10) '
+        "{ url title total offset concepts { id code display definition synonyms } } }",
+        fake,
+    )
+    assert result.errors is None, result.errors
+    data = result.data["expandTerminologyValueSetByUrl"]
+    assert data["url"] == "https://x/ValueSet/orderable" and data["total"] == 2
+    # The stored concept brings its definition; the code the lookup does not know keeps the expansion's name.
+    assert data["concepts"] == [
+        {
+            "id": 7,
+            "code": "E11",
+            "display": "Type 2 diabetes mellitus",
+            "definition": "A sugar problem.",
+            "synonyms": ["sugar", "diabetes"],
+        },
+        {"id": 0, "code": "NEW-1", "display": "not stored", "definition": None, "synonyms": []},
+    ]
+    assert fake.calls[0] == ("expand_url", ("https://x/ValueSet/orderable", "sug", 10, 0), "caller-jwt")
+    assert fake.calls[1][0] == "batch" and fake.calls[1][2] == "caller-jwt"
+
+
+def test_validate_code_in_value_set():
+    fake = FakeTerminology()
+    result = run(
+        '{ ok: validateCodeInValueSet(url: "u", system: "s", code: "E11") { result message display } '
+        'bad: validateCodeInValueSet(url: "u", system: "s", code: "ZZZ") { result } }',
+        fake,
+    )
+    assert result.errors is None, result.errors
+    assert result.data["ok"] == {"result": True, "message": "checked", "display": "diabetes"}
+    assert result.data["bad"] == {"result": False}
+    assert all(c[2] == "caller-jwt" for c in fake.calls)

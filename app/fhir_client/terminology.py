@@ -213,6 +213,53 @@ class TerminologyClient:
         )
         return await self._handle(r)
 
+    async def expand_value_set_by_url(
+        self,
+        url: str,
+        q: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        token: str | None = None,
+    ) -> dict:
+        """
+        GET /ValueSet/$expand?url= - the real FHIR R4 operation, by canonical URL.
+
+        Unlike the older id-based expand, the caller needs no database id (the same value set has
+        a different id on every server). The answer is a FHIR ValueSet whose `expansion.contains`
+        lists `{system, code, display}`; `expansion.total` counts all of them.
+
+        Args:
+            url:    Canonical URL of the value set.
+            q:      Optional text filter within the set (the operation's `filter`).
+            limit:  Page size (the operation's `count`).
+            offset: Records to skip.
+
+        Returns:
+            ValueSet resource dict with an `expansion`.
+        """
+        params: dict = {"url": url, "offset": offset, "count": limit}
+        if q:
+            params["filter"] = q
+        r = await self._http.get("/ValueSet/$expand", params=params, headers=self._auth(token))
+        return await self._handle(r)
+
+    async def validate_code_in_value_set(
+        self, url: str, system: str, code: str, token: str | None = None
+    ) -> dict:
+        """
+        GET /ValueSet/$validate-code?url= - is system+code a member of this value set.
+
+        Returns:
+            Dict `{result: bool, message: str, display?: str}`. A code outside the set is a normal
+            `result: false`; only an unknown value set is an error.
+        """
+        r = await self._http.get(
+            "/ValueSet/$validate-code",
+            params={"url": url, "system": system, "code": code},
+            headers=self._auth(token),
+        )
+        return await self._handle(r)
+
     async def translate(
         self, system: str, code: str, target_system: str, token: str | None = None
     ) -> dict:
