@@ -46,7 +46,7 @@ class TerminologyConcept:
     )
     synonyms: list[str] = strawberry.field(
         default_factory=list,
-        description="Everyday names of the code (e.g. `sugar test`), sorted. Empty when it has none.",
+        description="Other names of the code (e.g. `sugar test`), in the order they were stored. A concept that came with synonyms of its own (every SNOMED CT concept) lists those first, then the ones a clinic list added. Empty when it has none.",
     )
     active: bool = strawberry.field(
         default=True, description="False when the code system has retired the code."
